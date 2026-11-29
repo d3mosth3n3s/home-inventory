@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+
 import {
   View,
   Text,
@@ -20,10 +21,90 @@ import {
 
 import { photoUrlFor } from "../api";
 
-const MAX_TOKENS = 8;
+const MAX_TOKENS = 16;
+const TILE_GAP = 3;
+const VALUE_WEIGHT = 0.5;
 
+// Generate a price-weighted mosaic of rectangular tiles.
+function createMosaic(items, width, height) {
+  if (!items.length || width <= 0 || height <= 0) {
+    return [];
+  }
+
+  const weighted = [...items]
+    .sort((a, b) => itemValue(b) - itemValue(a))
+    .map((item) => ({
+      item,
+      weight: Math.pow(Math.max(1, Number(itemValue(item)) || 0), VALUE_WEIGHT),
+    }));
+
+  function divide(entries, x, y, w, h) {
+    if (!entries.length) {
+      return [];
+    }
+
+    if (entries.length === 1) {
+      return [
+        {
+          item: entries[0].item,
+          x,
+          y,
+          width: w,
+          height: h,
+        },
+      ];
+    }
+
+    const total = entries.reduce((sum, entry) => sum + entry.weight, 0);
+
+    let split = 1;
+    let firstWeight = entries[0].weight;
+
+    while (split < entries.length - 1) {
+      const nextWeight = firstWeight + entries[split].weight;
+
+      if (
+        Math.abs(nextWeight - total / 2) >= Math.abs(firstWeight - total / 2)
+      ) {
+        break;
+      }
+
+      firstWeight = nextWeight;
+      split++;
+    }
+
+    const ratio = firstWeight / total;
+
+    const first = entries.slice(0, split);
+    const second = entries.slice(split);
+
+    // Split along the longest available dimension.
+    if (w >= h) {
+      const firstWidth = w * ratio;
+
+      return [
+        ...divide(first, x, y, firstWidth, h),
+
+        ...divide(second, x + firstWidth, y, w - firstWidth, h),
+      ];
+    }
+
+    const firstHeight = h * ratio;
+
+    return [
+      ...divide(first, x, y, w, firstHeight),
+
+      ...divide(second, x, y + firstHeight, w, h - firstHeight),
+    ];
+  }
+
+  return divide(weighted, 0, 0, width, height);
+}
+
+// Individual item image or fallback placeholder.
 function Token({ item, styles }) {
   const [failed, setFailed] = useState(false);
+
   const uri = photoUrlFor(item);
 
   if (uri && !failed) {
@@ -48,6 +129,7 @@ function Token({ item, styles }) {
   );
 }
 
+// Handles dragging and resizing rooms.
 function useRoomGesture({
   room,
   editing,
@@ -100,10 +182,12 @@ function useRoomGesture({
           if (resizing) {
             candidate = {
               ...original,
+
               w: Math.min(
                 100 - original.x,
                 Math.max(MIN_ROOM_SIZE, original.w + dx),
               ),
+
               h: Math.min(
                 canvasHeight - original.y,
                 Math.max(MIN_ROOM_SIZE, original.h + dy),
@@ -112,7 +196,9 @@ function useRoomGesture({
           } else {
             candidate = {
               ...original,
+
               x: Math.max(0, Math.min(100 - original.w, original.x + dx)),
+
               y: Math.max(
                 0,
                 Math.min(canvasHeight - original.h, original.y + dy),
@@ -137,6 +223,7 @@ function useRoomGesture({
   );
 }
 
+// Individual room within the floor plan.
 function Room({
   room,
   items,
@@ -167,9 +254,31 @@ function Room({
     resizing: true,
   });
 
+  const [tokenArea, setTokenArea] = useState({
+    width: 0,
+    height: 0,
+  });
+
   const total = items.reduce((sum, item) => sum + itemValue(item), 0);
 
   const isSelected = selected === room.key;
+
+  // Display the most valuable items first.
+  const visibleItems = useMemo(
+    () =>
+      [...items]
+        .sort((a, b) => itemValue(b) - itemValue(a))
+        .slice(0, MAX_TOKENS),
+    [items],
+  );
+
+  const remainingItems = items.length - visibleItems.length;
+
+  // Recalculate the mosaic whenever items or room size change.
+  const mosaic = useMemo(
+    () => createMosaic(visibleItems, tokenArea.width, tokenArea.height),
+    [visibleItems, tokenArea.width, tokenArea.height],
+  );
 
   const position = {
     left: `${room.x}%`,
@@ -180,6 +289,7 @@ function Room({
 
   const content = (
     <>
+      {/* Value-based background shading */}
       <View
         pointerEvents="none"
         style={[
@@ -191,29 +301,68 @@ function Room({
         ]}
       />
 
+      {/* Room name */}
       <Text style={styles.roomLabel} numberOfLines={1}>
         {room.label}
       </Text>
 
+      {/* Item count and total room value */}
       <Text style={styles.roomMeta} numberOfLines={1}>
         {items.length} items
         {total ? ` · ${formatMoney(total)}` : ""}
       </Text>
 
+      {/* Price-weighted image mosaic */}
       {!editing && (
-        <View style={styles.tokens}>
-          {items.slice(0, MAX_TOKENS).map((item) => (
-            <Token key={item.id} item={item} styles={styles} />
+        <View
+          style={styles.tokens}
+          onLayout={({ nativeEvent: { layout } }) => {
+            setTokenArea((previous) => {
+              if (
+                previous.width === layout.width &&
+                previous.height === layout.height
+              ) {
+                return previous;
+              }
+
+              return {
+                width: layout.width,
+                height: layout.height,
+              };
+            });
+          }}
+        >
+          {mosaic.map((tile) => (
+            <View
+              key={tile.item.id}
+              style={[
+                styles.mosaicTile,
+                {
+                  left: tile.x + TILE_GAP / 2,
+                  top: tile.y + TILE_GAP / 2,
+
+                  width: Math.max(0, tile.width - TILE_GAP),
+
+                  height: Math.max(0, tile.height - TILE_GAP),
+                },
+              ]}
+            >
+              <Token item={tile.item} styles={styles} />
+            </View>
           ))}
 
-          {items.length > MAX_TOKENS && (
-            <Text style={styles.more}>+{items.length - MAX_TOKENS}</Text>
+          {/* Additional items indicator */}
+          {remainingItems > 0 && (
+            <View style={styles.moreBadge}>
+              <Text style={styles.more}>+{remainingItems}</Text>
+            </View>
           )}
         </View>
       )}
     </>
   );
 
+  // Editable room with movement and resize handles.
   if (editing) {
     return (
       <View
@@ -233,6 +382,7 @@ function Room({
     );
   }
 
+  // Selectable room in normal viewing mode.
   return (
     <Pressable
       onPress={() => onSelect(isSelected ? null : room.key)}
@@ -250,6 +400,7 @@ function Room({
   );
 }
 
+// Main floor plan component.
 export default function FloorPlan({
   layout,
   grouped,
@@ -291,6 +442,7 @@ export default function FloorPlan({
           setDimensions({ width, height });
         }}
       >
+        {/* Vertical editing grid lines */}
         {editing &&
           Array.from({ length: 19 }, (_, index) => (
             <View
@@ -305,6 +457,7 @@ export default function FloorPlan({
             />
           ))}
 
+        {/* Horizontal editing grid lines */}
         {editing &&
           Array.from(
             {
@@ -324,6 +477,7 @@ export default function FloorPlan({
             ),
           )}
 
+        {/* Render all rooms */}
         {layout.map((room) => (
           <Room
             key={room.key}
@@ -342,6 +496,7 @@ export default function FloorPlan({
         ))}
       </View>
 
+      {/* Unassigned items button */}
       {!editing && otherItems.length > 0 && (
         <Pressable
           onPress={() =>
@@ -349,6 +504,7 @@ export default function FloorPlan({
           }
           style={[
             styles.otherChip,
+
             selected === OTHER_ROOM.key && styles.roomSelected,
           ]}
         >
@@ -364,6 +520,7 @@ export default function FloorPlan({
   );
 }
 
+// Styles
 const makeStyles = (c) =>
   StyleSheet.create({
     house: {
@@ -445,38 +602,55 @@ const makeStyles = (c) =>
     },
 
     tokens: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      marginTop: 4,
-      gap: 3,
+      flex: 1,
+      minHeight: 0,
+      position: "relative",
+      marginTop: 6,
+      overflow: "hidden",
+      borderRadius: 4,
+    },
+
+    mosaicTile: {
+      position: "absolute",
+      overflow: "hidden",
+      borderRadius: 5,
+      backgroundColor: c.border,
     },
 
     token: {
-      width: 36,
-      height: 36,
-      borderRadius: 4,
+      width: "100%",
+      height: "100%",
       backgroundColor: c.accent,
       alignItems: "center",
       justifyContent: "center",
     },
 
     tokenImage: {
-      width: 36,
-      height: 36,
-      borderRadius: 4,
-      backgroundColor: c.border,
+      width: "100%",
+      height: "100%",
     },
 
     tokenText: {
       color: "#fff",
-      fontSize: 12,
+      fontSize: 16,
       fontWeight: "700",
     },
 
+    moreBadge: {
+      position: "absolute",
+      bottom: 6,
+      right: 6,
+      backgroundColor: "rgba(0, 0, 0, 0.65)",
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 5,
+      zIndex: 2,
+    },
+
     more: {
-      color: c.mutedText,
+      color: "#fff",
       fontSize: 11,
-      alignSelf: "center",
+      fontWeight: "600",
     },
 
     otherChip: {
