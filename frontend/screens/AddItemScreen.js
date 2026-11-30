@@ -310,6 +310,23 @@ export default function AddItemScreen() {
                 editable={!f.busy}
               />
 
+              {/* ESTIMATED CURRENT VALUE */}
+
+              <LabeledInput
+                label="Estimated Value: $"
+                placeholder="0.00"
+                keyboardType="decimal-pad"
+                value={form.currentValue}
+                onChangeText={set("currentValue")}
+                maxLength={10}
+                editable={!f.busy}
+              />
+
+              <Text style={styles.modeHint}>
+                AI-generated values are approximate estimates.
+                Review and adjust before saving.
+              </Text>
+
               {/* SERIAL NUMBER */}
 
               <LabeledInput

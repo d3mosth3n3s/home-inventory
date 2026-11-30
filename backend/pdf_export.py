@@ -4,9 +4,11 @@ from collections import defaultdict
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
+
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
@@ -29,6 +31,29 @@ def generate_inventory_pdf(items):
     )
 
     styles = getSampleStyleSheet()
+    styles["Title"].alignment = TA_CENTER
+
+    styles.add(ParagraphStyle(
+        name="ReportSubtitle",
+        parent=styles["Heading1"],
+        alignment=TA_CENTER,
+    ))
+
+    styles.add(ParagraphStyle(
+        name="ReportDate",
+        parent=styles["Normal"],
+        alignment=TA_CENTER,
+    ))
+
+    styles.add(ParagraphStyle(
+        name="Disclaimer",
+        parent=styles["Normal"],
+        fontSize=8,
+        leading=11,
+        textColor=colors.grey,
+        alignment=TA_CENTER,
+    ))
+
     elements = []
 
     def safe_text(value):
@@ -61,13 +86,13 @@ def generate_inventory_pdf(items):
     )
 
     elements.append(
-        Paragraph("Home Inventory Report", styles["Heading1"])
+        Paragraph("Home Inventory Report", styles["ReportSubtitle"])
     )
 
     elements.append(
         Paragraph(
             f"Date generated: {datetime.now().strftime('%B %d, %Y')}",
-            styles["Normal"],
+            styles["ReportDate"],
         )
     )
 
@@ -96,6 +121,20 @@ def generate_inventory_pdf(items):
     ]))
 
     elements.append(summary_table)
+    elements.append(Spacer(1, 8))
+
+    elements.append(
+        Paragraph(
+            "<b>Valuation Disclaimer:</b> Estimated values may be "
+            "generated using Google Gemini AI based on visual item "
+            "identification, typical market prices for comparable "
+            "items, or manually adjusted by the user. These values "
+            "are approximate and do not constitute certified "
+            "appraisals or verified market prices.",
+            styles["Disclaimer"],
+        )
+    )
+
     elements.append(Spacer(1, 20))
 
     # Group inventory by room
@@ -137,7 +176,7 @@ def generate_inventory_pdf(items):
                 ["Condition", safe_text(item.get("condition"))],
                 ["Quantity", str(item.get("quantity") or 1)],
                 ["Purchase Price", money(item.get("purchase_price"))],
-                ["Current Value", money(item.get("current_value"))],
+                ["Estimated Value", money(item.get("current_value"))],
                 ["Description", safe_text(item.get("notes"))],
             ]
 

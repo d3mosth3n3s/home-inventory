@@ -1,5 +1,6 @@
 import io
 import time
+import math
 from concurrent.futures import ThreadPoolExecutor
 
 from backend.services.detection import detect_inventory_objects
@@ -193,6 +194,20 @@ def analyze_object(index, box, text, cropped_image):
 
     if isinstance(description, str) and description.strip():
         parsed["notes"] = description.strip()[:1000]
+
+    # Validate Gemini's estimated market value.
+    estimated_value = gemini_result.get("current_value")
+    parsed["current_value"] = None
+
+    try:
+        if estimated_value is not None and not isinstance(estimated_value, bool):
+            estimated_value = float(estimated_value)
+
+            if math.isfinite(estimated_value) and 0 <= estimated_value <= 9999999:
+                parsed["current_value"] = round(estimated_value, 2)
+
+    except (ValueError, TypeError, OverflowError):
+        pass
 
     # Ensure OCR results also respect the form limits.
     for field, limit in {
