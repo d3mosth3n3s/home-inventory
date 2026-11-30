@@ -249,23 +249,48 @@ export default function useItemForm() {
         }
       }
 
-      setForm((f) => ({
-        ...EMPTY_FORM,
-        category: f.category,
-        roomLocation: f.roomLocation,
-      }));
+// Remove only the saved item in multiple-object mode.
+const remaining = detectedItems.filter(
+  (_, i) => i !== selectedIndex,
+);
 
-      setImageUri(null);
-      setDetectedItems([]);
-      setSelectedIndex(0);
-      setAnalysisError("");
-      setFormKey((k) => k + 1);
+if (analysisMode === "multiple" && remaining.length > 0) {
+  const nextIndex = Math.min(
+    selectedIndex,
+    remaining.length - 1,
+  );
 
-      setSuccessMessage(
-        photoFailed
-          ? "Item saved, but the photo could not be uploaded. You can add it from Edit Item."
-          : "Item added to your inventory.",
-      );
+  setDetectedItems(remaining);
+  setSelectedIndex(nextIndex);
+  loadIntoForm(remaining[nextIndex]);
+  setAnalysisError("");
+
+  setSuccessMessage(
+    photoFailed
+      ? `Item saved, but photo upload failed. ${remaining.length} item(s) remaining.`
+      : `Item added to your inventory. ${remaining.length} item(s) remaining.`,
+  );
+} else {
+  // Reset after a single item or the final detected item.
+  setForm((f) => ({
+    ...EMPTY_FORM,
+    category: f.category,
+    roomLocation: f.roomLocation,
+  }));
+
+  setImageUri(null);
+  setDetectedItems([]);
+  setSelectedIndex(0);
+  setAnalysisSize(null);
+  setAnalysisError("");
+  setFormKey((k) => k + 1);
+
+  setSuccessMessage(
+    photoFailed
+      ? "Item saved, but the photo could not be uploaded. You can add it from Edit Item."
+      : "Item added to your inventory.",
+  );
+}
 
       loadItems();
     } catch (error) {
