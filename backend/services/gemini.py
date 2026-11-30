@@ -32,11 +32,16 @@ def identify_inventory_item(image):
     walls, and unrelated objects.
     - Describe visible physical characteristics such as
     material, color, design, and identifying markings.
-    - Do not infer information that cannot be verified visually.
+    - Do not infer information that cannot be verified visually, except for the approximate market value.
     - Identify the brand only when supported by visible markings.
     - Identify the model only when there is clear evidence.
     - Return null for unknown brands or models.
-    - Do not estimate monetary value or purchase price.
+    - Estimate the approximate current market value of the item in USD.
+    - Use typical market prices for comparable household items.
+    - Return the estimated value as a non-negative number without currency symbols.
+    - Return null if there is insufficient information to make a reasonable estimate.
+    - Do not estimate the original purchase price.
+    - Do not invent a brand or model to justify a price.
     - Do not speculate about ownership, age, or condition.
 
     Choose the most appropriate category:
@@ -55,11 +60,12 @@ def identify_inventory_item(image):
     Return exactly one JSON object with these fields:
 
     {
-        "item_name": "string",
-        "category": "string",
-        "brand": null,
-        "model": null,
-        "description": "string"
+    "item_name": "string",
+    "category": "string",
+    "brand": null,
+    "model": null,
+    "description": "string",
+    "current_value": null
     }
     """
 

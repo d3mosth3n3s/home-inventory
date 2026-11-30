@@ -12,6 +12,7 @@ const EMPTY_FORM = {
   model: "",
   description: "",
   purchasePrice: "",
+  currentValue: "",
   serialNumber: "",
   condition: "good",
   category: "Electronics",
@@ -66,6 +67,7 @@ export default function useItemForm() {
     serial_number: form.serialNumber,
     category: form.category,
     purchase_price: form.purchasePrice,
+    current_value: form.currentValue,
     condition: form.condition,
     room_location: form.roomLocation,
   });
@@ -83,6 +85,8 @@ export default function useItemForm() {
       serialNumber: item.serial_number || "",
       purchasePrice:
         item.purchase_price != null ? String(item.purchase_price) : "",
+      currentValue:
+        item.current_value != null ? String(item.current_value) : "",  
       condition: item.condition || "good",
       category,
       roomLocation: item.room_location || "Unassigned",
@@ -199,6 +203,20 @@ export default function useItemForm() {
       return;
     }
 
+    const currentValueText = form.currentValue.trim();
+
+    if (
+      currentValueText !== "" &&
+      (
+      !/^\d+(\.\d{1,2})?$/.test(currentValueText) ||
+      !Number.isFinite(Number(currentValueText)) ||
+      Number(currentValueText) > 9999999
+      )
+    ) {
+      setSubmitError("Please enter a valid estimated current value.");
+      return;
+    }
+
     savingRef.current = true;
     setSaving(true);
     setSubmitError("");
@@ -212,6 +230,8 @@ export default function useItemForm() {
         model: form.model,
         notes: form.description,
         purchase_price: form.purchasePrice ? Number(form.purchasePrice) : null,
+        current_value:
+          currentValueText !== "" ? Number(currentValueText) : null,
         serial_number: form.serialNumber,
         condition: form.condition,
         room_location: form.roomLocation,
