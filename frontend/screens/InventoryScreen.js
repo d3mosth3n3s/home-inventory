@@ -110,12 +110,25 @@ const handleExportPdf = async () => {
   setExporting(true);
   setExportError("");
 
+  let pdfWindow = null;
+
   try {
     if (Platform.OS !== "web") {
       setExportError(
         "PDF export is currently available on the web version."
       );
       return;
+    }
+
+    const isIOS =
+      /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" &&
+        navigator.maxTouchPoints > 1);
+
+    // Open the PDF tab before the asynchronous request
+    // to avoid mobile Safari popup restrictions.
+    if (isIOS) {
+      pdfWindow = window.open("", "_blank");
     }
 
     const response = await exportItemsPdf();
@@ -126,21 +139,50 @@ const handleExportPdf = async () => {
 
     const url = URL.createObjectURL(blob);
 
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "ReCovered_Inventory.pdf";
+    if (isIOS) {
+      // Open the PDF for viewing and saving on iOS.
+      if (pdfWindow && !pdfWindow.closed) {
+        pdfWindow.location.href = url;
+      } else {
+        window.location.href = url;
+      }
+    } else {
+      // Preserve the existing desktop download behavior.
+      const link = document.createElement("a");
 
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+      link.href = url;
+      link.download = "ReCovered_Inventory.pdf";
 
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    // Allow sufficient time for the browser to load the PDF.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+
   } catch (error) {
+    if (pdfWindow && !pdfWindow.closed) {
+      pdfWindow.close();
+    }
+
     console.error("PDF export failed:", error);
 
-    setExportError(
-      "Unable to export inventory. Please try again."
-    );
+    const status = error.response?.status;
+
+    if (status === 401) {
+      setExportError(
+        "Your session has expired. Please sign in again."
+      );
+    } else if (status) {
+      setExportError(
+        `Unable to export inventory (HTTP ${status}).`
+      );
+    } else {
+      setExportError(
+        `Unable to export inventory: ${error.message || "Unknown error"}`
+      );
+    }
   } finally {
     setExporting(false);
   }
