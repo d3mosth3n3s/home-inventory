@@ -13,7 +13,7 @@ export default function DashboardScreen({ navigation }) {
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <LoginDisclaimer />
+      
 
       <View style={styles.headerRow}>
         <Text style={styles.title}>Insured Assets</Text>
